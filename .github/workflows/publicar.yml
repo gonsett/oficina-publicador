@@ -1,0 +1,43 @@
+name: publicar
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+    - cron: '0 12 * * *'
+  workflow_dispatch:
+concurrency:
+  group: publicar
+  cancel-in-progress: false
+permissions:
+  contents: write
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Pruebas
+        run: node --test
+      - name: Renovar tokens (una vez por día)
+        if: github.event.schedule == '0 12 * * *' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ secrets.GH_SECRETOS }}
+          IG_TUPE_TOKEN: ${{ secrets.IG_TUPE_TOKEN }}
+        run: node publicar.mjs renovar
+      - name: Publicar lo que ya tiene hora
+        if: always()
+        env:
+          IG_TUPE_TOKEN: ${{ secrets.IG_TUPE_TOKEN }}
+          IG_TUPE_ID: ${{ secrets.IG_TUPE_ID }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_CLAVE: ${{ secrets.SUPABASE_CLAVE }}
+        run: node publicar.mjs publicar
+      - name: Guardar lo publicado
+        if: always()
+        run: |
+          git config user.name "Javier Avino"
+          git config user.email "avino.contacto@gmail.com"
+          git add publicado.json renovado.json
+          git diff --cached --quiet || (git commit -m "publicado $(date -u +%FT%RZ)" && git push)

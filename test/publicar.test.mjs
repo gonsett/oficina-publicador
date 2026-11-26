@@ -1,0 +1,111 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { publicar, renovar } from '../publicar.mjs';
+
+const AHORA = Date.parse('2026-12-02T22:05:00Z');
+const ENV = { IG_TUPE_TOKEN: 'tok-tupe', IG_TUPE_ID: '111', SUPABASE_URL: 'https://x.supabase.co', SUPABASE_CLAVE: 'srv' };
+const CUENTAS = { tupe: 'tupe.app' };
+const item = (o = {}) => ({ clave: 'tupe-2026-12-02', marca: 'tupe', cuando: '2026-12-02T22:00:00.000Z', video: 'tupe/a/reel.mp4', portada: 'tupe/a/portada.png', texto: 'Hola @tupe.app', ...o });
+
+// Graph API falsa: registra cada llamada y responde como Instagram.
+function graphFalso({ usuario = 'tupe.app', estados = ['IN_PROGRESS', 'FINISHED'] } = {}) {
+  const llamadas = [];
+  let i = 0;
+  const f = async (url, op = {}) => {
+    const u = new URL(url);
+    llamadas.push({ url: u, metodo: op.method || 'GET', cuerpo: op.body ? Object.fromEntries(new URLSearchParams(op.body)) : null, headers: op.headers });
+    const json = (o) => ({ ok: true, status: 200, json: async () => o });
+    if (u.pathname.startsWith('/storage/v1/object/sign/')) return json({ signedURL: `/object/sign/${u.pathname.split('/sign/')[1]}?token=t` });
+    if (u.pathname.endsWith('/media') && op.method === 'POST') return json({ id: 'cont-1' });
+    if (u.pathname.endsWith('/cont-1')) return json({ status_code: estados[Math.min(i++, estados.length - 1)] });
+    if (u.pathname.endsWith('/media_publish')) return json({ id: 'post-9' });
+    if (u.pathname.endsWith('/me')) return json({ username: usuario });
+    return { ok: false, status: 404, json: async () => ({ error: { message: 'no' } }) };
+  };
+  return { f, llamadas };
+}
+const op = (g, extra = {}) => ({ ahora: AHORA, env: ENV, cuentas: CUENTAS, fetch: g.f, esperar: async () => {}, ...extra });
+
+test('publica un reel vencido: contenedor REELS, espera FINISHED, publica y lo anota', async () => {
+  const g = graphFalso();
+  const r = await publicar([item()], [], op(g));
+  assert.deepEqual(r.publicados.map((p) => [p.clave, p.media]), [['tupe-2026-12-02', 'post-9']]);
+  assert.deepEqual(r.avisos, []);
+  const cont = g.llamadas.find((l) => l.url.pathname === '/v23.0/111/media');
+  assert.equal(cont.cuerpo.media_type, 'REELS');
+  assert.equal(cont.cuerpo.caption, 'Hola @tupe.app');
+  assert.match(cont.cuerpo.video_url, /^https:\/\/x\.supabase\.co\/storage\/v1\/object\/sign\/oficina\/tupe\/a\/reel\.mp4\?token=t$/);
+  assert.match(cont.cuerpo.cover_url, /portada\.png/);
+  assert.equal(cont.cuerpo.access_token, 'tok-tupe');
+  const firma = g.llamadas.find((l) => l.url.pathname.includes('/sign/'));
+  assert.equal(firma.headers.authorization, 'Bearer srv');
+  assert.ok(g.llamadas.findIndex((l) => l.url.pathname.endsWith('/media_publish')) > g.llamadas.findIndex((l) => l.url.pathname.endsWith('/cont-1')));
+});
+
+test('la misma clave dos veces se publica una sola vez', async () => {
+  const g = graphFalso();
+  const r = await publicar([item(), item()], [], op(g));
+  assert.equal(r.publicados.length, 1);
+  const g2 = graphFalso();
+  const r2 = await publicar([item()], r.publicados, op(g2));
+  assert.equal(r2.publicados.length, 1);
+  assert.equal(g2.llamadas.length, 0);
+});
+
+test('un ítem con cuando en el futuro no se toca', async () => {
+  const g = graphFalso();
+  const r = await publicar([item({ cuando: '2026-12-04T22:00:00.000Z' })], [], op(g));
+  assert.equal(r.publicados.length, 0);
+  assert.equal(g.llamadas.length, 0);
+});
+
+test('si la cuenta del secreto no es la de la marca, no publica y avisa', async () => {
+  const g = graphFalso({ usuario: 'canova.app' });
+  const r = await publicar([item()], [], op(g));
+  assert.equal(r.publicados.length, 0);
+  assert.match(r.avisos[0], /tupe.*canova\.app/);
+  assert.ok(!g.llamadas.some((l) => l.url.pathname.endsWith('/media')));
+});
+
+test('marca sin secretos o desconocida: avisa y no publica', async () => {
+  const g = graphFalso();
+  const r = await publicar([item({ marca: 'caudal', clave: 'c1' }), item({ marca: '../x', clave: 'c2' })], [], op(g));
+  assert.equal(r.publicados.length, 0);
+  assert.equal(r.avisos.length, 2);
+  assert.equal(g.llamadas.length, 0);
+});
+
+test('si Instagram rechaza el video (ERROR), avisa, no publica y el siguiente sigue', async () => {
+  const g = graphFalso({ estados: ['ERROR'] });
+  const r = await publicar([item()], [], op(g));
+  assert.equal(r.publicados.length, 0);
+  assert.match(r.avisos[0], /ERROR/);
+  assert.ok(!g.llamadas.some((l) => l.url.pathname.endsWith('/media_publish')));
+});
+
+test('el token no aparece en ningún aviso', async () => {
+  const g = graphFalso({ estados: ['ERROR'] });
+  const r = await publicar([item()], [], op(g));
+  assert.ok(!r.avisos.join(' ').includes('tok-tupe'));
+});
+
+test('renovar: a los 45 días pide token nuevo; antes no toca nada', async () => {
+  const llamadas = [];
+  const f = async (url) => { llamadas.push(new URL(url)); return { ok: true, status: 200, json: async () => ({ access_token: 'tok-nuevo', expires_in: 5184000 }) }; };
+  const nada = await renovar({ tupe: '2026-11-01T00:00:00.000Z' }, { ahora: AHORA, env: ENV, cuentas: CUENTAS, fetch: f });
+  assert.deepEqual(nada.nuevos, {});
+  assert.equal(llamadas.length, 0);
+  const r = await renovar({ tupe: '2026-10-10T00:00:00.000Z' }, { ahora: AHORA, env: ENV, cuentas: CUENTAS, fetch: f });
+  assert.deepEqual(r.nuevos, { IG_TUPE_TOKEN: 'tok-nuevo' });
+  assert.equal(r.estado.tupe, new Date(AHORA).toISOString());
+  assert.equal(llamadas[0].pathname, '/refresh_access_token');
+  assert.equal(llamadas[0].searchParams.get('grant_type'), 'ig_refresh_token');
+});
+
+test('renovar: si falla, avisa sin mostrar el token', async () => {
+  const f = async () => ({ ok: false, status: 400, json: async () => ({ error: { message: 'Session has expired' } }) });
+  const r = await renovar({}, { ahora: AHORA, env: ENV, cuentas: CUENTAS, fetch: f });
+  assert.deepEqual(r.nuevos, {});
+  assert.match(r.avisos[0], /tupe.*expired/i);
+  assert.ok(!r.avisos[0].includes('tok-tupe'));
+});
