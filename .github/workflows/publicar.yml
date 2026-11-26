@@ -3,6 +3,7 @@ on:
   schedule:
     - cron: '2,20,40 22 * * 1,3,5'  # lunes, miércoles y viernes 19:00 UY, con dos reintentos
     - cron: '0 12 * * *'
+    - cron: '0 13 * * 0'  # domingo 10:00 UY: métricas para el análisis semanal
   workflow_dispatch:
 concurrency:
   group: publicar
@@ -34,10 +35,15 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_CLAVE: ${{ secrets.SUPABASE_CLAVE }}
         run: node publicar.mjs publicar
+      - name: Medir los reels (domingo)
+        if: always() && (github.event.schedule == '0 13 * * 0' || github.event_name == 'workflow_dispatch')
+        env:
+          IG_TUPE_TOKEN: ${{ secrets.IG_TUPE_TOKEN }}
+        run: node publicar.mjs medir
       - name: Guardar lo publicado
         if: always()
         run: |
           git config user.name "Javier Avino"
           git config user.email "avino.contacto@gmail.com"
-          git add publicado.json renovado.json
+          git add publicado.json renovado.json metricas.json
           git diff --cached --quiet || (git commit -m "publicado $(date -u +%FT%RZ)" && git push)

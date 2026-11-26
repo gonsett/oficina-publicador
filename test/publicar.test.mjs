@@ -109,3 +109,32 @@ test('renovar: si falla, avisa sin mostrar el token', async () => {
   assert.match(r.avisos[0], /tupe.*expired/i);
   assert.ok(!r.avisos[0].includes('tok-tupe'));
 });
+
+test('medir: solo reels de 7 a 35 días, con el token de SU marca, y guarda las métricas', async () => {
+  const { medir } = await import('../publicar.mjs');
+  const llamadas = [];
+  const f = async (url) => {
+    const u = new URL(url); llamadas.push(u);
+    return { ok: true, status: 200, json: async () => ({ data: [{ name: 'views', values: [{ value: 1200 }] }, { name: 'saved', values: [{ value: 14 }] }, { name: 'ig_reels_avg_watch_time', total_value: { value: 9100 } }] }) };
+  };
+  const dia = 86_400_000;
+  const pub = (clave, dias, marca = 'tupe') => ({ clave, marca, media: `m-${clave}`, publicado: new Date(AHORA - dias * dia).toISOString() });
+  const r = await medir([pub('nuevo', 3), pub('justo', 7), pub('viejo', 40), pub('otra', 10, 'caudal')], {}, { ahora: AHORA, env: ENV, cuentas: CUENTAS, fetch: f });
+  assert.deepEqual(Object.keys(r.metricas), ['justo']);
+  assert.deepEqual(r.metricas.justo.valores, { views: 1200, saved: 14, ig_reels_avg_watch_time: 9100 });
+  assert.equal(r.metricas.justo.dias, 7);
+  assert.equal(llamadas.length, 1);
+  assert.equal(llamadas[0].pathname, '/v23.0/m-justo/insights');
+  assert.equal(llamadas[0].searchParams.get('access_token'), 'tok-tupe');
+  assert.match(r.avisos[0], /caudal/);
+});
+
+test('medir: si Instagram falla, avisa sin el token y conserva lo medido antes', async () => {
+  const { medir } = await import('../publicar.mjs');
+  const f = async () => ({ ok: false, status: 400, json: async () => ({ error: { message: 'tok-tupe inválido' } }) });
+  const previo = { justo: { marca: 'tupe', dias: 7, valores: { views: 5 } } };
+  const p = { clave: 'justo', marca: 'tupe', media: 'm', publicado: new Date(AHORA - 14 * 86_400_000).toISOString() };
+  const r = await medir([p], previo, { ahora: AHORA, env: ENV, cuentas: CUENTAS, fetch: f });
+  assert.deepEqual(r.metricas.justo, previo.justo);
+  assert.ok(!r.avisos[0].includes('tok-tupe'));
+});

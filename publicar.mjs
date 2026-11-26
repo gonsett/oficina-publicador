@@ -111,6 +111,29 @@ export async function renovar(estado, { ahora = Date.now(), env = process.env, c
   return { estado: nuevo, nuevos, avisos };
 }
 
+// Métricas de cada reel para el análisis semanal: solo los que tienen entre 7 y 35 días, cada uno con el token de SU marca.
+export const METRICAS = ['views', 'reach', 'saved', 'shares', 'comments', 'likes', 'total_interactions', 'ig_reels_avg_watch_time', 'ig_reels_video_view_total_time'];
+export async function medir(publicados, previas, { ahora = Date.now(), env = process.env, cuentas, fetch = globalThis.fetch } = {}) {
+  const metricas = { ...previas };
+  const avisos = [];
+  for (const p of publicados) {
+    const dias = Math.floor((ahora - Date.parse(p.publicado)) / DIA_MS);
+    if (!(dias >= 7 && dias <= 35) || !p.media) continue;
+    try {
+      if (!MARCA.test(p.marca || '') || !cuentas[p.marca]) throw new Error('marca desconocida');
+      const { token } = secretos(env, p.marca);
+      if (!token) throw new Error(`falta el secreto IG_${p.marca.toUpperCase()}_TOKEN`);
+      const r = await pedir(fetch, `${GRAPH}/${VERSION}/${p.media}/insights?${new URLSearchParams({ metric: METRICAS.join(','), access_token: token })}`);
+      const valores = {};
+      for (const d of r.data || []) valores[d.name] = d.total_value?.value ?? d.values?.[0]?.value ?? null;
+      metricas[p.clave] = { marca: p.marca, media: p.media, publicado: p.publicado, medido: new Date(ahora).toISOString(), dias, valores };
+    } catch (e) {
+      avisos.push(limpiar(`no pude medir ${p.clave} (${p.marca}): ${e.message}`, env));
+    }
+  }
+  return { metricas, avisos };
+}
+
 const leer = (f, si) => (existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : si);
 const guardar = (f, o) => writeFileSync(f, JSON.stringify(o, null, 2) + '\n');
 
@@ -129,6 +152,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       }
     }
     guardar('renovado.json', r.estado);
+    avisos = r.avisos;
+  } else if (process.argv[2] === 'medir') {
+    const r = await medir(leer('publicado.json', []), leer('metricas.json', {}), { cuentas });
+    guardar('metricas.json', r.metricas);
     avisos = r.avisos;
   } else {
     const r = await publicar(leer('agenda.json', []), leer('publicado.json', []), { cuentas, alPublicar: (p) => guardar('publicado.json', p) });
