@@ -1,7 +1,7 @@
 name: publicar
 on:
   schedule:
-    - cron: '*/15 * * * *'
+    - cron: '2,20,40 22 * * 1,3,5'  # lunes, miércoles y viernes 19:00 UY, con dos reintentos
     - cron: '0 12 * * *'
   workflow_dispatch:
 concurrency:
