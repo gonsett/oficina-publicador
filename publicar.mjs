@@ -128,7 +128,7 @@ export async function verificar({ env = process.env, cuentas, fetch = globalThis
       const l = lim.data?.[0] || {};
       ok.push(`${marca}: @${yo.username}, publicaciones usadas hoy ${l.quota_usage ?? '?'} de ${l.config?.quota_total ?? '?'}`);
       // Lo que ya está subido en la cuenta, para no repetir ningún reel al armar la agenda.
-      const ya = await pedir(fetch, `${GRAPH}/${VERSION}/${id}/media?${new URLSearchParams({ fields: 'timestamp,media_type,caption', limit: '40', access_token: token })}`);
+      const ya = await pedir(fetch, `${GRAPH}/${VERSION}/${id}/media?${new URLSearchParams({ fields: 'timestamp,media_type,caption', limit: '40', access_token: token })}`).catch(() => ({ data: [] }));
       for (const m of ya.data || []) ok.push(`  ${marca} ${m.timestamp?.slice(0, 10)} ${m.media_type} ${String(m.caption || '').replace(/\s+/g, ' ').slice(0, 70)}`);
     } catch (e) {
       avisos.push(limpiar(`${marca}: ${e.message}`, env));
