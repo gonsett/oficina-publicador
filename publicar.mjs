@@ -10,7 +10,9 @@ export const BALDE = 'oficina';
 const DIA_MS = 86_400_000;
 const MARCA = /^[a-z]{2,20}$/;
 
-const secretos = (env, marca) => ({ token: env[`IG_${marca.toUpperCase()}_TOKEN`], id: env[`IG_${marca.toUpperCase()}_ID`] });
+// Limpia espacios, saltos de línea y marcas invisibles (BOM) que a veces se cuelan al guardar el secreto.
+const sinBasura = (v) => (typeof v === 'string' ? v.replace(/[﻿\s]/g, '') : v) || undefined;
+const secretos = (env, marca) => ({ token: sinBasura(env[`IG_${marca.toUpperCase()}_TOKEN`]), id: sinBasura(env[`IG_${marca.toUpperCase()}_ID`]) });
 
 // Saca cualquier token o clave de un texto antes de mostrarlo.
 function limpiar(texto, env) {

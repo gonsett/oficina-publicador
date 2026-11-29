@@ -144,3 +144,12 @@ test('verificar: dice qué marca está bien y cuál tiene el token de otra cuent
   assert.match(r.avisos[1], /taival.*faltan/);
   assert.ok(!r.avisos.join(' ').includes('tok-'));
 });
+
+test('secretos con salto de línea o BOM se limpian antes de usarlos', async () => {
+  const g = graphFalso();
+  await publicar([item()], [], op(g, { env: { ...ENV, IG_TUPE_TOKEN: '﻿tok-tupe
+', IG_TUPE_ID: ' 111
+' } }));
+  const cont = g.llamadas.find((l) => l.url.pathname === '/v23.0/111/media');
+  assert.equal(cont.cuerpo.access_token, 'tok-tupe');
+});
