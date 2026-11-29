@@ -1,13 +1,12 @@
 // Publicador de la oficina de contenido: sube a Instagram los reels aprobados cuando les llega la hora.
-// Corre en GitHub Actions cada 15 min. Cada marca usa SOLO su propio token (IG_<MARCA>_TOKEN / IG_<MARCA>_ID).
+// Corre en GitHub Actions. Cada marca usa SOLO su propio token (IG_<MARCA>_TOKEN / IG_<MARCA>_ID):
+// el token de la página de Facebook vinculada a su Instagram (no vence, así que no hay que renovarlo).
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-export const GRAPH = 'https://graph.instagram.com';
+export const GRAPH = 'https://graph.facebook.com';
 export const VERSION = 'v23.0';
 export const BALDE = 'oficina';
-export const RENOVAR_DIAS = 45;
 const DIA_MS = 86_400_000;
 const MARCA = /^[a-z]{2,20}$/;
 
@@ -48,7 +47,7 @@ async function publicarUno(it, { env, cuentas, fetch, esperar, intentos }) {
     if (typeof r !== 'string' || !r.startsWith(`${it.marca}/`) || r.includes('..')) throw new Error(`ruta fuera de la marca: ${r}`);
   }
   // El token tiene que ser de la cuenta de ESTA marca: nunca publicar Tupé en la cuenta de otra.
-  const yo = await pedir(fetch, `${GRAPH}/${VERSION}/me?${new URLSearchParams({ fields: 'username', access_token: token })}`);
+  const yo = await pedir(fetch, `${GRAPH}/${VERSION}/${id}?${new URLSearchParams({ fields: 'username', access_token: token })}`);
   if (yo.username !== cuentas[it.marca]) throw new Error(`el token de ${it.marca} es de la cuenta ${yo.username}, no de ${cuentas[it.marca]}`);
 
   const [video, portada] = [await firmar(fetch, env, it.video), await firmar(fetch, env, it.portada)];
@@ -89,28 +88,6 @@ export async function publicar(agenda, previos, { ahora = Date.now(), env = proc
   return { publicados, avisos };
 }
 
-// Los tokens largos de Instagram duran 60 días: a los 45 se piden nuevos. estado: {marca: ISO de la última renovación}.
-export async function renovar(estado, { ahora = Date.now(), env = process.env, cuentas, fetch = globalThis.fetch } = {}) {
-  const nuevo = { ...estado };
-  const nuevos = {};
-  const avisos = [];
-  for (const marca of Object.keys(cuentas)) {
-    const { token } = secretos(env, marca);
-    if (!token) continue;
-    const ultima = Date.parse(estado[marca] || '');
-    if (Number.isFinite(ultima) && ahora - ultima < RENOVAR_DIAS * DIA_MS) continue;
-    try {
-      const r = await pedir(fetch, `${GRAPH}/refresh_access_token?${new URLSearchParams({ grant_type: 'ig_refresh_token', access_token: token })}`);
-      if (!r.access_token) throw new Error('Instagram no devolvió token');
-      nuevos[`IG_${marca.toUpperCase()}_TOKEN`] = r.access_token;
-      nuevo[marca] = new Date(ahora).toISOString();
-    } catch (e) {
-      avisos.push(limpiar(`no pude renovar el token de ${marca}: ${e.message}`, env));
-    }
-  }
-  return { estado: nuevo, nuevos, avisos };
-}
-
 // Métricas de cada reel para el análisis semanal: solo los que tienen entre 7 y 35 días, cada uno con el token de SU marca.
 export const METRICAS = ['views', 'reach', 'saved', 'shares', 'comments', 'likes', 'total_interactions', 'ig_reels_avg_watch_time', 'ig_reels_video_view_total_time'];
 export async function medir(publicados, previas, { ahora = Date.now(), env = process.env, cuentas, fetch = globalThis.fetch } = {}) {
@@ -134,24 +111,37 @@ export async function medir(publicados, previas, { ahora = Date.now(), env = pro
   return { metricas, avisos };
 }
 
+// Revisa que cada marca tenga su token y que sea de SU cuenta de Instagram, y que pueda publicar. No publica nada.
+export async function verificar({ env = process.env, cuentas, fetch = globalThis.fetch } = {}) {
+  const ok = [];
+  const avisos = [];
+  for (const marca of Object.keys(cuentas)) {
+    try {
+      if (!MARCA.test(marca)) throw new Error('marca desconocida');
+      const { token, id } = secretos(env, marca);
+      if (!token || !id) throw new Error(`faltan los secretos IG_${marca.toUpperCase()}_TOKEN / _ID`);
+      const yo = await pedir(fetch, `${GRAPH}/${VERSION}/${id}?${new URLSearchParams({ fields: 'username', access_token: token })}`);
+      if (yo.username !== cuentas[marca]) throw new Error(`es de la cuenta ${yo.username}, no de ${cuentas[marca]}`);
+      const lim = await pedir(fetch, `${GRAPH}/${VERSION}/${id}/content_publishing_limit?${new URLSearchParams({ fields: 'quota_usage,config', access_token: token })}`);
+      const l = lim.data?.[0] || {};
+      ok.push(`${marca}: @${yo.username}, publicaciones usadas hoy ${l.quota_usage ?? '?'} de ${l.config?.quota_total ?? '?'}`);
+    } catch (e) {
+      avisos.push(limpiar(`${marca}: ${e.message}`, env));
+    }
+  }
+  return { ok, avisos };
+}
+
 const leer = (f, si) => (existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : si);
 const guardar = (f, o) => writeFileSync(f, JSON.stringify(o, null, 2) + '\n');
 
-// node publicar.mjs [publicar|renovar]. Si hay avisos sale con error: GitHub le manda el mail a Javier.
+// node publicar.mjs [publicar|medir|verificar]. Si hay avisos sale con error: GitHub le manda el mail a Javier.
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const cuentas = leer('cuentas.json', {});
   let avisos;
-  if (process.argv[2] === 'renovar') {
-    const r = await renovar(leer('renovado.json', {}), { cuentas });
-    for (const [nombre, valor] of Object.entries(r.nuevos)) {
-      try {
-        execFileSync('gh', ['secret', 'set', nombre], { input: valor, stdio: ['pipe', 'ignore', 'pipe'] });
-      } catch {
-        r.avisos.push(`token nuevo conseguido pero no pude guardarlo en ${nombre}`);
-        delete r.estado[nombre.slice(3, -6).toLowerCase()];
-      }
-    }
-    guardar('renovado.json', r.estado);
+  if (process.argv[2] === 'verificar') {
+    const r = await verificar({ cuentas });
+    for (const l of r.ok) console.log(`OK ${l}`);
     avisos = r.avisos;
   } else if (process.argv[2] === 'medir') {
     const r = await medir(leer('publicado.json', []), leer('metricas.json', {}), { cuentas });

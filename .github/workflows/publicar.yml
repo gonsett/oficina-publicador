@@ -2,7 +2,6 @@ name: publicar
 on:
   schedule:
     - cron: '2,20,40 22 * * 1,3,5'  # lunes, miércoles y viernes 19:00 UY, con dos reintentos
-    - cron: '0 12 * * *'
     - cron: '0 13 * * 0'  # domingo 10:00 UY: métricas para el análisis semanal
   workflow_dispatch:
 concurrency:
@@ -21,17 +20,33 @@ jobs:
           node-version: 24
       - name: Pruebas
         run: node --test
-      - name: Renovar tokens (una vez por día)
-        if: github.event.schedule == '0 12 * * *' || github.event_name == 'workflow_dispatch'
+      - name: Verificar los tokens de cada marca (corrida manual)
+        if: github.event_name == 'workflow_dispatch'
         env:
-          GH_TOKEN: ${{ secrets.GH_SECRETOS }}
           IG_TUPE_TOKEN: ${{ secrets.IG_TUPE_TOKEN }}
-        run: node publicar.mjs renovar
+          IG_TUPE_ID: ${{ secrets.IG_TUPE_ID }}
+          IG_CANOVA_TOKEN: ${{ secrets.IG_CANOVA_TOKEN }}
+          IG_CANOVA_ID: ${{ secrets.IG_CANOVA_ID }}
+          IG_TAIVAL_TOKEN: ${{ secrets.IG_TAIVAL_TOKEN }}
+          IG_TAIVAL_ID: ${{ secrets.IG_TAIVAL_ID }}
+          IG_CAUDAL_TOKEN: ${{ secrets.IG_CAUDAL_TOKEN }}
+          IG_CAUDAL_ID: ${{ secrets.IG_CAUDAL_ID }}
+          IG_QUANTUMCOFFEE_TOKEN: ${{ secrets.IG_QUANTUMCOFFEE_TOKEN }}
+          IG_QUANTUMCOFFEE_ID: ${{ secrets.IG_QUANTUMCOFFEE_ID }}
+        run: node publicar.mjs verificar
       - name: Publicar lo que ya tiene hora
         if: always()
         env:
           IG_TUPE_TOKEN: ${{ secrets.IG_TUPE_TOKEN }}
           IG_TUPE_ID: ${{ secrets.IG_TUPE_ID }}
+          IG_CANOVA_TOKEN: ${{ secrets.IG_CANOVA_TOKEN }}
+          IG_CANOVA_ID: ${{ secrets.IG_CANOVA_ID }}
+          IG_TAIVAL_TOKEN: ${{ secrets.IG_TAIVAL_TOKEN }}
+          IG_TAIVAL_ID: ${{ secrets.IG_TAIVAL_ID }}
+          IG_CAUDAL_TOKEN: ${{ secrets.IG_CAUDAL_TOKEN }}
+          IG_CAUDAL_ID: ${{ secrets.IG_CAUDAL_ID }}
+          IG_QUANTUMCOFFEE_TOKEN: ${{ secrets.IG_QUANTUMCOFFEE_TOKEN }}
+          IG_QUANTUMCOFFEE_ID: ${{ secrets.IG_QUANTUMCOFFEE_ID }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_CLAVE: ${{ secrets.SUPABASE_CLAVE }}
         run: node publicar.mjs publicar
@@ -39,11 +54,20 @@ jobs:
         if: always() && (github.event.schedule == '0 13 * * 0' || github.event_name == 'workflow_dispatch')
         env:
           IG_TUPE_TOKEN: ${{ secrets.IG_TUPE_TOKEN }}
+          IG_TUPE_ID: ${{ secrets.IG_TUPE_ID }}
+          IG_CANOVA_TOKEN: ${{ secrets.IG_CANOVA_TOKEN }}
+          IG_CANOVA_ID: ${{ secrets.IG_CANOVA_ID }}
+          IG_TAIVAL_TOKEN: ${{ secrets.IG_TAIVAL_TOKEN }}
+          IG_TAIVAL_ID: ${{ secrets.IG_TAIVAL_ID }}
+          IG_CAUDAL_TOKEN: ${{ secrets.IG_CAUDAL_TOKEN }}
+          IG_CAUDAL_ID: ${{ secrets.IG_CAUDAL_ID }}
+          IG_QUANTUMCOFFEE_TOKEN: ${{ secrets.IG_QUANTUMCOFFEE_TOKEN }}
+          IG_QUANTUMCOFFEE_ID: ${{ secrets.IG_QUANTUMCOFFEE_ID }}
         run: node publicar.mjs medir
       - name: Guardar lo publicado
         if: always()
         run: |
           git config user.name "Javier Avino"
           git config user.email "avino.contacto@gmail.com"
-          git add publicado.json renovado.json metricas.json
+          git add publicado.json metricas.json
           git diff --cached --quiet || (git commit -m "publicado $(date -u +%FT%RZ)" && git push)

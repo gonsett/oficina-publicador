@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { publicar, renovar } from '../publicar.mjs';
+import { publicar } from '../publicar.mjs';
 
 const AHORA = Date.parse('2026-12-02T22:05:00Z');
 const ENV = { IG_TUPE_TOKEN: 'tok-tupe', IG_TUPE_ID: '111', SUPABASE_URL: 'https://x.supabase.co', SUPABASE_CLAVE: 'srv' };
@@ -19,7 +19,7 @@ function graphFalso({ usuario = 'tupe.app', estados = ['IN_PROGRESS', 'FINISHED'
     if (u.pathname.endsWith('/media') && op.method === 'POST') return json({ id: 'cont-1' });
     if (u.pathname.endsWith('/cont-1')) return json({ status_code: estados[Math.min(i++, estados.length - 1)] });
     if (u.pathname.endsWith('/media_publish')) return json({ id: 'post-9' });
-    if (u.pathname.endsWith('/me')) return json({ username: usuario });
+    if (u.pathname === '/v23.0/111') return json({ username: usuario });
     return { ok: false, status: 404, json: async () => ({ error: { message: 'no' } }) };
   };
   return { f, llamadas };
@@ -89,25 +89,12 @@ test('el token no aparece en ningún aviso', async () => {
   assert.ok(!r.avisos.join(' ').includes('tok-tupe'));
 });
 
-test('renovar: a los 45 días pide token nuevo; antes no toca nada', async () => {
-  const llamadas = [];
-  const f = async (url) => { llamadas.push(new URL(url)); return { ok: true, status: 200, json: async () => ({ access_token: 'tok-nuevo', expires_in: 5184000 }) }; };
-  const nada = await renovar({ tupe: '2026-11-01T00:00:00.000Z' }, { ahora: AHORA, env: ENV, cuentas: CUENTAS, fetch: f });
-  assert.deepEqual(nada.nuevos, {});
-  assert.equal(llamadas.length, 0);
-  const r = await renovar({ tupe: '2026-10-10T00:00:00.000Z' }, { ahora: AHORA, env: ENV, cuentas: CUENTAS, fetch: f });
-  assert.deepEqual(r.nuevos, { IG_TUPE_TOKEN: 'tok-nuevo' });
-  assert.equal(r.estado.tupe, new Date(AHORA).toISOString());
-  assert.equal(llamadas[0].pathname, '/refresh_access_token');
-  assert.equal(llamadas[0].searchParams.get('grant_type'), 'ig_refresh_token');
-});
-
-test('renovar: si falla, avisa sin mostrar el token', async () => {
-  const f = async () => ({ ok: false, status: 400, json: async () => ({ error: { message: 'Session has expired' } }) });
-  const r = await renovar({}, { ahora: AHORA, env: ENV, cuentas: CUENTAS, fetch: f });
-  assert.deepEqual(r.nuevos, {});
-  assert.match(r.avisos[0], /tupe.*expired/i);
-  assert.ok(!r.avisos[0].includes('tok-tupe'));
+test('el token se verifica contra la cuenta de Instagram de la marca en graph.facebook.com', async () => {
+  const g = graphFalso();
+  await publicar([item()], [], op(g));
+  const v = g.llamadas[0];
+  assert.equal(v.url.origin + v.url.pathname, 'https://graph.facebook.com/v23.0/111');
+  assert.equal(v.url.searchParams.get('fields'), 'username');
 });
 
 test('medir: solo reels de 7 a 35 días, con el token de SU marca, y guarda las métricas', async () => {
@@ -137,4 +124,23 @@ test('medir: si Instagram falla, avisa sin el token y conserva lo medido antes',
   const r = await medir([p], previo, { ahora: AHORA, env: ENV, cuentas: CUENTAS, fetch: f });
   assert.deepEqual(r.metricas.justo, previo.justo);
   assert.ok(!r.avisos[0].includes('tok-tupe'));
+});
+
+test('verificar: dice qué marca está bien y cuál tiene el token de otra cuenta, sin mostrar tokens', async () => {
+  const { verificar } = await import('../publicar.mjs');
+  const env = { ...ENV, IG_CANOVA_TOKEN: 'tok-canova', IG_CANOVA_ID: '222' };
+  const f = async (url) => {
+    const u = new URL(url);
+    const json = (o) => ({ ok: true, status: 200, json: async () => o });
+    if (u.pathname === '/v23.0/111') return json({ username: 'tupe.app' });
+    if (u.pathname === '/v23.0/222') return json({ username: 'tupe.app' });
+    if (u.pathname.endsWith('/content_publishing_limit')) return json({ data: [{ quota_usage: 0, config: { quota_total: 100 } }] });
+    return { ok: false, status: 404, json: async () => ({ error: { message: 'no' } }) };
+  };
+  const r = await verificar({ env, cuentas: { tupe: 'tupe.app', canova: 'canova.app', taival: 'taival.app' }, fetch: f });
+  assert.deepEqual(r.ok, ['tupe: @tupe.app, publicaciones usadas hoy 0 de 100']);
+  assert.equal(r.avisos.length, 2);
+  assert.match(r.avisos[0], /canova.*tupe\.app/);
+  assert.match(r.avisos[1], /taival.*faltan/);
+  assert.ok(!r.avisos.join(' ').includes('tok-'));
 });
