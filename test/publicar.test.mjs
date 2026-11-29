@@ -147,9 +147,7 @@ test('verificar: dice qué marca está bien y cuál tiene el token de otra cuent
 
 test('secretos con salto de línea o BOM se limpian antes de usarlos', async () => {
   const g = graphFalso();
-  await publicar([item()], [], op(g, { env: { ...ENV, IG_TUPE_TOKEN: '﻿tok-tupe
-', IG_TUPE_ID: ' 111
-' } }));
+  await publicar([item()], [], op(g, { env: { ...ENV, IG_TUPE_TOKEN: '\uFEFFtok-tupe\r\n', IG_TUPE_ID: ' 111\n' } }));
   const cont = g.llamadas.find((l) => l.url.pathname === '/v23.0/111/media');
   assert.equal(cont.cuerpo.access_token, 'tok-tupe');
 });
