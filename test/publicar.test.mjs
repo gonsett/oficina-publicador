@@ -19,6 +19,7 @@ function graphFalso({ usuario = 'tupe.app', estados = ['IN_PROGRESS', 'FINISHED'
     if (u.pathname.endsWith('/media') && op.method === 'POST') return json({ id: 'cont-1' });
     if (u.pathname.endsWith('/cont-1')) return json({ status_code: estados[Math.min(i++, estados.length - 1)] });
     if (u.pathname.endsWith('/media_publish')) return json({ id: 'post-9' });
+    if (u.pathname.endsWith('/post-9')) return json({ permalink: 'https://www.instagram.com/reel/XYZ/' });
     if (u.pathname === '/v23.0/111') return json({ username: usuario });
     return { ok: false, status: 404, json: async () => ({ error: { message: 'no' } }) };
   };
@@ -30,6 +31,7 @@ test('publica un reel vencido: contenedor REELS, espera FINISHED, publica y lo a
   const g = graphFalso();
   const r = await publicar([item()], [], op(g));
   assert.deepEqual(r.publicados.map((p) => [p.clave, p.media]), [['tupe-2026-12-02', 'post-9']]);
+  assert.equal(r.publicados[0].permalink, 'https://www.instagram.com/reel/XYZ/');
   assert.deepEqual(r.avisos, []);
   const cont = g.llamadas.find((l) => l.url.pathname === '/v23.0/111/media');
   assert.equal(cont.cuerpo.media_type, 'REELS');

@@ -75,7 +75,13 @@ async function publicarUno(it, { env, cuentas, fetch, esperar, intentos }) {
     await esperar(10_000);
   }
   const pub = await pedir(fetch, `${GRAPH}/${VERSION}/${id}/media_publish`, form({ creation_id: cont.id, access_token: token }));
-  return pub.id;
+  // El enlace público del reel, para verlo desde la sala de proyección. Si no llega, el reel igual ya salió.
+  let permalink = null;
+  try {
+    const p = await pedir(fetch, `${GRAPH}/${VERSION}/${pub.id}?${new URLSearchParams({ fields: 'permalink', access_token: token })}`);
+    if (typeof p.permalink === 'string' && p.permalink.startsWith('https://www.instagram.com/')) permalink = p.permalink;
+  } catch { /* sin enlace */ }
+  return { media: pub.id, permalink };
 }
 
 // agenda: [{clave, marca, cuando, video, portada, texto}]; previos: lo ya publicado.
@@ -90,8 +96,8 @@ export async function publicar(agenda, previos, { ahora = Date.now(), env = proc
     if (!Number.isFinite(t) || t > ahora) continue;
     hechas.add(it.clave);
     try {
-      const media = await publicarUno(it, { env, cuentas, fetch, esperar, intentos });
-      const p = { clave: it.clave, marca: it.marca, cuando: it.cuando, media, publicado: new Date(ahora).toISOString() };
+      const { media, permalink } = await publicarUno(it, { env, cuentas, fetch, esperar, intentos });
+      const p = { clave: it.clave, marca: it.marca, cuando: it.cuando, media, permalink, publicado: new Date(ahora).toISOString() };
       publicados.push(p);
       alPublicar(publicados);
     } catch (e) {
