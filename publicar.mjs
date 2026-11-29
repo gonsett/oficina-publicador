@@ -41,6 +41,17 @@ async function firmar(fetch, env, ruta) {
   return `${env.SUPABASE_URL}/storage/v1${r.signedURL}`;
 }
 
+// Sin Supabase, los videos viven en este mismo repositorio (público) en medios/<marca>/...: Instagram los baja
+// del enlace directo de GitHub. Antes de mandarlo se comprueba que el archivo esté subido de verdad.
+export const REPO = 'gonsett/oficina-publicador';
+async function enlace(fetch, env, ruta) {
+  if (env.SUPABASE_URL && env.SUPABASE_CLAVE) return firmar(fetch, env, ruta);
+  const url = `https://raw.githubusercontent.com/${env.GITHUB_REPOSITORY || REPO}/main/medios/${ruta}`;
+  const r = await fetch(url, { method: 'HEAD' });
+  if (!r.ok) throw new Error(`el archivo medios/${ruta} no está subido al repositorio (${r.status})`);
+  return url;
+}
+
 async function publicarUno(it, { env, cuentas, fetch, esperar, intentos }) {
   if (!MARCA.test(it.marca || '') || !cuentas[it.marca]) throw new Error('marca desconocida');
   const { token, id } = secretos(env, it.marca);
@@ -52,7 +63,7 @@ async function publicarUno(it, { env, cuentas, fetch, esperar, intentos }) {
   const yo = await pedir(fetch, `${GRAPH}/${VERSION}/${id}?${new URLSearchParams({ fields: 'username', access_token: token })}`);
   if (yo.username !== cuentas[it.marca]) throw new Error(`el token de ${it.marca} es de la cuenta ${yo.username}, no de ${cuentas[it.marca]}`);
 
-  const [video, portada] = [await firmar(fetch, env, it.video), await firmar(fetch, env, it.portada)];
+  const [video, portada] = [await enlace(fetch, env, it.video), await enlace(fetch, env, it.portada)];
   const cont = await pedir(fetch, `${GRAPH}/${VERSION}/${id}/media`, form({
     media_type: 'REELS', video_url: video, cover_url: portada, caption: it.texto || '', share_to_feed: 'true', access_token: token,
   }));
@@ -128,8 +139,8 @@ export async function verificar({ env = process.env, cuentas, fetch = globalThis
       const l = lim.data?.[0] || {};
       ok.push(`${marca}: @${yo.username}, publicaciones usadas hoy ${l.quota_usage ?? '?'} de ${l.config?.quota_total ?? '?'}`);
       // Lo que ya está subido en la cuenta, para no repetir ningún reel al armar la agenda.
-      const ya = await pedir(fetch, `${GRAPH}/${VERSION}/${id}/media?${new URLSearchParams({ fields: 'timestamp,media_type,caption', limit: '40', access_token: token })}`).catch(() => ({ data: [] }));
-      for (const m of ya.data || []) ok.push(`  ${marca} ${m.timestamp?.slice(0, 10)} ${m.media_type} ${String(m.caption || '').replace(/\s+/g, ' ').slice(0, 70)}`);
+      const ya = await pedir(fetch, `${GRAPH}/${VERSION}/${id}/media?${new URLSearchParams({ fields: 'timestamp,media_type,caption,permalink', limit: '40', access_token: token })}`).catch(() => ({ data: [] }));
+      for (const m of ya.data || []) ok.push(`  ${marca} ${m.timestamp?.slice(0, 10)} ${m.permalink || ''} ${String(m.caption || '').replace(/\s+/g, ' ').slice(0, 70)}`);
     } catch (e) {
       avisos.push(limpiar(`${marca}: ${e.message}`, env));
     }

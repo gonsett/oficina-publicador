@@ -151,3 +151,25 @@ test('secretos con salto de línea o BOM se limpian antes de usarlos', async () 
   const cont = g.llamadas.find((l) => l.url.pathname === '/v23.0/111/media');
   assert.equal(cont.cuerpo.access_token, 'tok-tupe');
 });
+
+test('sin Supabase: toma el video del repositorio y frena si el archivo no está subido', async () => {
+  const env = { IG_TUPE_TOKEN: 'tok-tupe', IG_TUPE_ID: '111', GITHUB_REPOSITORY: 'gonsett/oficina-publicador' };
+  const vistos = [];
+  const json = (o) => ({ ok: true, status: 200, json: async () => o });
+  const hacer = (falta) => async (url, op = {}) => {
+    const u = new URL(url);
+    if (u.host === 'raw.githubusercontent.com') { vistos.push(u.pathname); return { ok: !u.pathname.includes(falta), status: u.pathname.includes(falta) ? 404 : 200, json: async () => ({}) }; }
+    if (u.pathname === '/v23.0/111') return json({ username: 'tupe.app' });
+    if (u.pathname === '/v23.0/111/media') { const c = Object.fromEntries(new URLSearchParams(op.body)); vistos.push(c.video_url); return json({ id: 'c1' }); }
+    if (u.pathname === '/v23.0/c1') return json({ status_code: 'FINISHED' });
+    if (u.pathname === '/v23.0/111/media_publish') return json({ id: 'm1' });
+    return { ok: false, status: 404, json: async () => ({ error: { message: 'no' } }) };
+  };
+  const it = { clave: 'k1', marca: 'tupe', cuando: '2026-01-01T00:00:00Z', video: 'tupe/r1/reel.mp4', portada: 'tupe/r1/portada.jpg', texto: 'x' };
+  const ok = await publicar([it], [], { env, cuentas: { tupe: 'tupe.app' }, fetch: hacer('nada'), esperar: async () => {} });
+  assert.equal(ok.publicados.length, 1);
+  assert.ok(vistos.includes('https://raw.githubusercontent.com/gonsett/oficina-publicador/main/medios/tupe/r1/reel.mp4'));
+  const mal = await publicar([it], [], { env, cuentas: { tupe: 'tupe.app' }, fetch: hacer('reel.mp4'), esperar: async () => {} });
+  assert.equal(mal.publicados.length, 0);
+  assert.match(mal.avisos[0], /no está subido/);
+});
