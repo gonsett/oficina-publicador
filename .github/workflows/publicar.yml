@@ -35,6 +35,8 @@ jobs:
           IG_QUANTUMCOFFEE_ID: ${{ secrets.IG_QUANTUMCOFFEE_ID }}
           IG_ESTIBA_TOKEN: ${{ secrets.IG_ESTIBA_TOKEN }}
           IG_ESTIBA_ID: ${{ secrets.IG_ESTIBA_ID }}
+          IG_VELADA_TOKEN: ${{ secrets.IG_VELADA_TOKEN }}
+          IG_VELADA_ID: ${{ secrets.IG_VELADA_ID }}
         run: node publicar.mjs verificar
       - name: Publicar lo que ya tiene hora
         if: always()
@@ -51,6 +53,8 @@ jobs:
           IG_QUANTUMCOFFEE_ID: ${{ secrets.IG_QUANTUMCOFFEE_ID }}
           IG_ESTIBA_TOKEN: ${{ secrets.IG_ESTIBA_TOKEN }}
           IG_ESTIBA_ID: ${{ secrets.IG_ESTIBA_ID }}
+          IG_VELADA_TOKEN: ${{ secrets.IG_VELADA_TOKEN }}
+          IG_VELADA_ID: ${{ secrets.IG_VELADA_ID }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_CLAVE: ${{ secrets.SUPABASE_CLAVE }}
         run: node publicar.mjs publicar
@@ -69,6 +73,8 @@ jobs:
           IG_QUANTUMCOFFEE_ID: ${{ secrets.IG_QUANTUMCOFFEE_ID }}
           IG_ESTIBA_TOKEN: ${{ secrets.IG_ESTIBA_TOKEN }}
           IG_ESTIBA_ID: ${{ secrets.IG_ESTIBA_ID }}
+          IG_VELADA_TOKEN: ${{ secrets.IG_VELADA_TOKEN }}
+          IG_VELADA_ID: ${{ secrets.IG_VELADA_ID }}
         run: node publicar.mjs medir
       - name: Guardar lo publicado
         if: always()
