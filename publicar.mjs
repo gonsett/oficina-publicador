@@ -52,13 +52,55 @@ async function enlace(fetch, env, ruta) {
   return url;
 }
 
+export const REDES = ['instagram', 'facebook'];
+// Las redes de un ítem: si no dice nada, solo Instagram (como siempre).
+export const redesDe = (it) => (Array.isArray(it?.redes) && it.redes.length ? it.redes : ['instagram']);
+// Clave de lo publicado: Instagram conserva la clave sola (lo viejo sigue valiendo); las otras redes, clave@red.
+export const claveRed = (clave, red) => (red === 'instagram' ? clave : `${clave}@${red}`);
+const claveDe = (p) => claveRed(p.clave, p.red || 'instagram');
+
+function comprobarRutas(it) {
+  for (const r of [it.video, it.portada]) {
+    if (typeof r !== 'string' || !r.startsWith(`${it.marca}/`) || r.includes('..')) throw new Error(`ruta fuera de la marca: ${r}`);
+  }
+}
+
+// Reel en la página de Facebook de la marca, con el MISMO token de página que usa Instagram.
+// Antes comprueba que esa página sea la vinculada al Instagram de la marca: nunca publicar en la página de otra.
+async function publicarFacebook(it, { env, cuentas, fetch, esperar, intentos }) {
+  if (!MARCA.test(it.marca || '') || !cuentas[it.marca]) throw new Error('marca desconocida');
+  const { token, id } = secretos(env, it.marca);
+  if (!token || !id) throw new Error(`faltan los secretos IG_${it.marca.toUpperCase()}_TOKEN / _ID`);
+  comprobarRutas(it);
+  const pag = await pedir(fetch, `${GRAPH}/${VERSION}/me?${new URLSearchParams({ fields: 'id,name,instagram_business_account', access_token: token })}`);
+  if (pag.instagram_business_account?.id !== id) throw new Error(`la página ${pag.name || pag.id} no es la vinculada al Instagram de ${it.marca}`);
+  const video = await enlace(fetch, env, it.video);
+  const ini = await pedir(fetch, `${GRAPH}/${VERSION}/${pag.id}/video_reels`, form({ upload_phase: 'start', access_token: token }));
+  if (!ini.video_id) throw new Error('Facebook no devolvió el id del video');
+  const sub = await pedir(fetch, ini.upload_url || `https://rupload.facebook.com/video-upload/${VERSION}/${ini.video_id}`, {
+    method: 'POST', headers: { authorization: `OAuth ${token}`, file_url: video },
+  });
+  if (sub.success === false) throw new Error('Facebook no pudo bajar el video');
+  const fin = await pedir(fetch, `${GRAPH}/${VERSION}/${pag.id}/video_reels`, form({
+    upload_phase: 'finish', video_id: ini.video_id, video_state: 'PUBLISHED', description: it.texto || '', access_token: token,
+  }));
+  if (fin.success === false) throw new Error('Facebook no aceptó el reel');
+  // Espera a que quede procesado; si tarda, el reel igual queda en camino y se anota.
+  for (let i = 0; i < intentos; i++) {
+    const e = await pedir(fetch, `${GRAPH}/${VERSION}/${ini.video_id}?${new URLSearchParams({ fields: 'status', access_token: token })}`).catch(() => ({}));
+    const st = e.status?.video_status;
+    if (st === 'ready' || st === 'published' || e.status?.publishing_phase?.status === 'complete') break;
+    if (st === 'error') throw new Error('Facebook no pudo procesar el video');
+    await esperar(10_000);
+  }
+  return { media: ini.video_id, permalink: `https://www.facebook.com/reel/${ini.video_id}` };
+}
+
 async function publicarUno(it, { env, cuentas, fetch, esperar, intentos }) {
   if (!MARCA.test(it.marca || '') || !cuentas[it.marca]) throw new Error('marca desconocida');
   const { token, id } = secretos(env, it.marca);
   if (!token || !id) throw new Error(`faltan los secretos IG_${it.marca.toUpperCase()}_TOKEN / _ID`);
-  for (const r of [it.video, it.portada]) {
-    if (typeof r !== 'string' || !r.startsWith(`${it.marca}/`) || r.includes('..')) throw new Error(`ruta fuera de la marca: ${r}`);
-  }
+  comprobarRutas(it);
   // El token tiene que ser de la cuenta de ESTA marca: nunca publicar Tupé en la cuenta de otra.
   const yo = await pedir(fetch, `${GRAPH}/${VERSION}/${id}?${new URLSearchParams({ fields: 'username', access_token: token })}`);
   if (yo.username !== cuentas[it.marca]) throw new Error(`el token de ${it.marca} es de la cuenta ${yo.username}, no de ${cuentas[it.marca]}`);
@@ -84,27 +126,53 @@ async function publicarUno(it, { env, cuentas, fetch, esperar, intentos }) {
   return { media: pub.id, permalink };
 }
 
-// agenda: [{clave, marca, cuando, video, portada, texto}]; previos: lo ya publicado.
+// agenda: [{clave, marca, cuando, video, portada, texto, redes?}]; previos: lo ya publicado (uno por clave y red).
 // Devuelve {publicados (previos + nuevos), avisos}. alPublicar se llama apenas sale cada uno, para guardarlo enseguida.
-export async function publicar(agenda, previos, { ahora = Date.now(), env = process.env, cuentas, fetch = globalThis.fetch, esperar = (ms) => new Promise((r) => setTimeout(r, ms)), intentos = 30, alPublicar = () => {} } = {}) {
+// pausas: ['marca:red'] que no se tocan; fallas: {clave@red: n} de corridas anteriores.
+// Tras MAX_FALLAS fallas seguidas el reel queda anotado como fallido (no se reintenta cada 20 minutos para siempre),
+// y lo que pasó más de VENCIDO_MS de su hora (por ejemplo, durante una pausa) se anota como omitido en vez de salir tarde.
+export const MAX_FALLAS = 3;
+export const VENCIDO_MS = DIA_MS;
+export async function publicar(agenda, previos, { ahora = Date.now(), env = process.env, cuentas, fetch = globalThis.fetch, esperar = (ms) => new Promise((r) => setTimeout(r, ms)), intentos = 30, alPublicar = () => {}, pausas = [], fallas = {} } = {}) {
+  const pausadas = new Set(pausas);
+  const contFallas = { ...fallas };
   const publicados = [...previos];
-  const hechas = new Set(previos.map((p) => p.clave));
+  const hechas = new Set(previos.map(claveDe));
   const avisos = [];
   for (const it of agenda) {
-    if (!it?.clave || hechas.has(it.clave)) continue;
+    if (!it?.clave) continue;
     const t = Date.parse(it.cuando);
     if (!Number.isFinite(t) || t > ahora) continue;
-    hechas.add(it.clave);
-    try {
-      const { media, permalink } = await publicarUno(it, { env, cuentas, fetch, esperar, intentos });
-      const p = { clave: it.clave, marca: it.marca, cuando: it.cuando, media, permalink, publicado: new Date(ahora).toISOString() };
-      publicados.push(p);
-      alPublicar(publicados);
-    } catch (e) {
-      avisos.push(limpiar(`${it.clave} (${it.marca}): ${e.message}`, env));
+    for (const red of redesDe(it)) {
+      const k = claveRed(it.clave, red);
+      if (hechas.has(k) || pausadas.has(`${it.marca}:${red}`)) continue;
+      hechas.add(k);
+      const base = { clave: it.clave, red, marca: it.marca, cuando: it.cuando };
+      if (ahora - t > VENCIDO_MS) {
+        publicados.push({ ...base, omitido: true, motivo: 'pasó más de un día de su hora', publicado: new Date(ahora).toISOString() });
+        alPublicar(publicados);
+        continue;
+      }
+      try {
+        if (!REDES.includes(red)) throw new Error(`red no soportada: ${red}`);
+        const fn = red === 'facebook' ? publicarFacebook : publicarUno;
+        const { media, permalink } = await fn(it, { env, cuentas, fetch, esperar, intentos });
+        publicados.push({ ...base, media, permalink, publicado: new Date(ahora).toISOString() });
+        delete contFallas[k];
+        alPublicar(publicados);
+      } catch (e) {
+        const msg = limpiar(e.message, env);
+        contFallas[k] = (contFallas[k] || 0) + 1;
+        if (contFallas[k] >= MAX_FALLAS) {
+          publicados.push({ ...base, fallido: true, error: msg.slice(0, 300), publicado: new Date(ahora).toISOString() });
+          delete contFallas[k];
+          alPublicar(publicados);
+        }
+        avisos.push(limpiar(`${it.clave} (${it.marca}, ${red}): ${e.message}`, env));
+      }
     }
   }
-  return { publicados, avisos };
+  return { publicados, avisos, fallas: contFallas };
 }
 
 // Métricas de cada reel para el análisis semanal: solo los que tienen entre 7 y 35 días, cada uno con el token de SU marca.
@@ -114,7 +182,7 @@ export async function medir(publicados, previas, { ahora = Date.now(), env = pro
   const avisos = [];
   for (const p of publicados) {
     const dias = Math.floor((ahora - Date.parse(p.publicado)) / DIA_MS);
-    if (!(dias >= 7 && dias <= 35) || !p.media) continue;
+    if (!(dias >= 7 && dias <= 35) || !p.media || p.fallido || p.omitido || (p.red && p.red !== 'instagram')) continue;
     try {
       if (!MARCA.test(p.marca || '') || !cuentas[p.marca]) throw new Error('marca desconocida');
       const { token } = secretos(env, p.marca);
@@ -170,8 +238,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     guardar('metricas.json', r.metricas);
     avisos = r.avisos;
   } else {
-    const r = await publicar(leer('agenda.json', []), leer('publicado.json', []), { cuentas, alPublicar: (p) => guardar('publicado.json', p) });
+    const r = await publicar(leer('agenda.json', []), leer('publicado.json', []), {
+      cuentas, pausas: leer('pausas.json', []), fallas: leer('fallas.json', {}), alPublicar: (p) => guardar('publicado.json', p),
+    });
     guardar('publicado.json', r.publicados);
+    guardar('fallas.json', r.fallas);
     console.log(`publicados en total: ${r.publicados.length}`);
     avisos = r.avisos;
   }

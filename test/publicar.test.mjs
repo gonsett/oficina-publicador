@@ -168,10 +168,10 @@ test('sin Supabase: toma el video del repositorio y frena si el archivo no está
     return { ok: false, status: 404, json: async () => ({ error: { message: 'no' } }) };
   };
   const it = { clave: 'k1', marca: 'tupe', cuando: '2026-01-01T00:00:00Z', video: 'tupe/r1/reel.mp4', portada: 'tupe/r1/portada.jpg', texto: 'x' };
-  const ok = await publicar([it], [], { env, cuentas: { tupe: 'tupe.app' }, fetch: hacer('nada'), esperar: async () => {} });
+  const ok = await publicar([it], [], { ahora: Date.parse('2026-01-01T00:05:00Z'), env, cuentas: { tupe: 'tupe.app' }, fetch: hacer('nada'), esperar: async () => {} });
   assert.equal(ok.publicados.length, 1);
   assert.ok(vistos.includes('https://raw.githubusercontent.com/gonsett/oficina-publicador/main/medios/tupe/r1/reel.mp4'));
-  const mal = await publicar([it], [], { env, cuentas: { tupe: 'tupe.app' }, fetch: hacer('reel.mp4'), esperar: async () => {} });
+  const mal = await publicar([it], [], { ahora: Date.parse('2026-01-01T00:05:00Z'), env, cuentas: { tupe: 'tupe.app' }, fetch: hacer('reel.mp4'), esperar: async () => {} });
   assert.equal(mal.publicados.length, 0);
   assert.match(mal.avisos[0], /no está subido/);
 });
