@@ -31,8 +31,8 @@ jobs:
           IG_TAIVAL_ID: ${{ secrets.IG_TAIVAL_ID }}
           IG_CAUDAL_TOKEN: ${{ secrets.IG_CAUDAL_TOKEN }}
           IG_CAUDAL_ID: ${{ secrets.IG_CAUDAL_ID }}
-          IG_QUANTUMCOFFEE_TOKEN: ${{ secrets.IG_QUANTUMCOFFEE_TOKEN }}
-          IG_QUANTUMCOFFEE_ID: ${{ secrets.IG_QUANTUMCOFFEE_ID }}
+          IG_CASACOBALTO_TOKEN: ${{ secrets.IG_QUANTUMCOFFEE_TOKEN }}
+          IG_CASACOBALTO_ID: ${{ secrets.IG_QUANTUMCOFFEE_ID }}
           IG_ESTIBA_TOKEN: ${{ secrets.IG_ESTIBA_TOKEN }}
           IG_ESTIBA_ID: ${{ secrets.IG_ESTIBA_ID }}
           IG_VELADA_TOKEN: ${{ secrets.IG_VELADA_TOKEN }}
@@ -49,8 +49,8 @@ jobs:
           IG_TAIVAL_ID: ${{ secrets.IG_TAIVAL_ID }}
           IG_CAUDAL_TOKEN: ${{ secrets.IG_CAUDAL_TOKEN }}
           IG_CAUDAL_ID: ${{ secrets.IG_CAUDAL_ID }}
-          IG_QUANTUMCOFFEE_TOKEN: ${{ secrets.IG_QUANTUMCOFFEE_TOKEN }}
-          IG_QUANTUMCOFFEE_ID: ${{ secrets.IG_QUANTUMCOFFEE_ID }}
+          IG_CASACOBALTO_TOKEN: ${{ secrets.IG_QUANTUMCOFFEE_TOKEN }}
+          IG_CASACOBALTO_ID: ${{ secrets.IG_QUANTUMCOFFEE_ID }}
           IG_ESTIBA_TOKEN: ${{ secrets.IG_ESTIBA_TOKEN }}
           IG_ESTIBA_ID: ${{ secrets.IG_ESTIBA_ID }}
           IG_VELADA_TOKEN: ${{ secrets.IG_VELADA_TOKEN }}
@@ -69,8 +69,8 @@ jobs:
           IG_TAIVAL_ID: ${{ secrets.IG_TAIVAL_ID }}
           IG_CAUDAL_TOKEN: ${{ secrets.IG_CAUDAL_TOKEN }}
           IG_CAUDAL_ID: ${{ secrets.IG_CAUDAL_ID }}
-          IG_QUANTUMCOFFEE_TOKEN: ${{ secrets.IG_QUANTUMCOFFEE_TOKEN }}
-          IG_QUANTUMCOFFEE_ID: ${{ secrets.IG_QUANTUMCOFFEE_ID }}
+          IG_CASACOBALTO_TOKEN: ${{ secrets.IG_QUANTUMCOFFEE_TOKEN }}
+          IG_CASACOBALTO_ID: ${{ secrets.IG_QUANTUMCOFFEE_ID }}
           IG_ESTIBA_TOKEN: ${{ secrets.IG_ESTIBA_TOKEN }}
           IG_ESTIBA_ID: ${{ secrets.IG_ESTIBA_ID }}
           IG_VELADA_TOKEN: ${{ secrets.IG_VELADA_TOKEN }}
