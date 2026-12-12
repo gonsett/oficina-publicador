@@ -1,1 +1,38 @@
-[]
+[
+  {
+    "clave": "2d792fbf-41ed-48fa-abef-89427c18afd4",
+    "marca": "tupe",
+    "cuando": "2026-12-12T01:13:10.254Z",
+    "redes": [
+      "instagram",
+      "facebook"
+    ],
+    "video": "tupe/2d792fbf-41ed-48fa-abef-89427c18afd4/reel.mp4",
+    "portada": "tupe/2d792fbf-41ed-48fa-abef-89427c18afd4/portada.png",
+    "texto": "Se sienta, te mira por el espejo y te dice: lo de siempre.\n\nY vos sonreís como si supieras. Pero la última vez que vino fue en marzo.\n\nEn diciembre pasa todo el tiempo. Vuelven los que se cortan para las fiestas, los que viven afuera, los que hace meses no ves. Y todos quieren lo de siempre.\n\nEn Tupé cada cliente tiene su ficha con lo que le gusta, anotado por vos. La abrís antes de que se siente y listo, lo de siempre como siempre.\n\nProbalo en el link de la bio @tupe.app\n\n#barberia #barberos #barbershop #diciembre #fichadeclientes"
+  },
+  {
+    "clave": "a0500b62-f13f-4862-85c8-b2edea31eccc",
+    "marca": "canova",
+    "cuando": "2026-12-12T01:13:10.254Z",
+    "redes": [
+      "instagram",
+      "facebook"
+    ],
+    "video": "canova/a0500b62-f13f-4862-85c8-b2edea31eccc/reel.mp4",
+    "portada": "canova/a0500b62-f13f-4862-85c8-b2edea31eccc/portada.png",
+    "texto": "Todos tenemos un Colo en el gimnasio. Tira 120 en banca, te lo cuenta cada vez que puede, y nunca nadie lo vio.\n\nEn Canova el ranking es por gimnasio y tiene una sola regla: si no hay video, la marca no cuenta.\n\nAsí que apoyé el celu en el banco y subí mi 92,5. ¿El Colo? Sigue diciendo 120.\n\n¿Quién es el Colo de tu gimnasio? 👀\n\n#gimnasio #pressdebanca #gym #entrenamiento"
+  },
+  {
+    "clave": "6259d5a4-3ec3-4947-90c2-b891d215aa2f",
+    "marca": "taival",
+    "cuando": "2026-12-12T01:13:10.254Z",
+    "redes": [
+      "instagram",
+      "facebook"
+    ],
+    "video": "taival/6259d5a4-3ec3-4947-90c2-b891d215aa2f/reel.mp4",
+    "portada": "taival/6259d5a4-3ec3-4947-90c2-b891d215aa2f/portada.png",
+    "texto": "Una semana entera de lluvia. Nada de salir.\n\nAsí que la bici fue al rodillo, un rato cada noche, con la ventana empañada al lado. Y esos kilómetros no se quedaron en el living: se fueron al sur de Chile, a terminar la Carretera Austral. Los últimos 26 km, hasta Villa O'Higgins.\n\n1.240 km entre glaciares, bosque y lagos turquesa, y el final hecho sin moverte de casa. Con medalla.\n\nSi esta semana también llueve donde vives, ya sabes qué hacer. Corres, pedaleas o haces rodillo, todo suma.\n\nEl enlace para empezar está en el perfil.\n\n#ciclismo #rodillo #ciclismoindoor #carreteraaustral #taival"
+  }
+]
